@@ -1,0 +1,1224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>NOCIA-SIM · Real-Time Nociceptive Simulation</title>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=Inter:wght@300;600;700&display=swap" rel="stylesheet"/>
+  <style>
+    /* ═════════════════════════════════════════════════
+       SISTEMA BASE
+    ═════════════════════════════════════════════════ */
+    :root {
+      --bg:          #020810;
+      --panel:       #050c18;
+      --panel2:      #070f1e;
+      --border:      rgba(0,229,255,0.12);
+      --border-hot:  rgba(0,229,255,0.50);
+      --cyan:        #00e5ff;
+      --cyan-dim:    #00b4d8;
+      --amber:       #ffb300;
+      --green:       #00ff88;
+      --red:         #ff1744;
+      --red-dim:     #b71c1c;
+      --purple:      #ce93d8;
+      --text1:       #e0e8f8;
+      --text2:       #6a7f9a;
+      --text3:       #2e3f55;
+      --mono:        'JetBrains Mono', monospace;
+      --sans:        'Inter', sans-serif;
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; overflow: hidden; }
+    body {
+      background: var(--bg);
+      color: var(--text1);
+      font-family: var(--mono);
+      font-size: 13px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* scanlines */
+    body::after {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background: repeating-linear-gradient(
+        0deg, rgba(0,0,0,0.04) 0px, rgba(0,0,0,0.04) 1px,
+        transparent 1px, transparent 3px
+      );
+      pointer-events: none;
+      z-index: 9999;
+    }
+
+    /* ═════════════════════════════════════════════════
+       TOP BAR
+    ═════════════════════════════════════════════════ */
+    #topbar {
+      height: 42px;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      padding: 0 16px;
+      gap: 20px;
+      flex-shrink: 0;
+      z-index: 100;
+    }
+    .tb-brand {
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      color: var(--cyan);
+      font-size: 13px;
+    }
+    .tb-sep { color: var(--text3); }
+    .tb-title { color: var(--text2); font-size: 11px; letter-spacing: 0.1em; }
+    .tb-spacer { flex: 1; }
+    .tb-badge {
+      font-size: 10px;
+      padding: 2px 10px;
+      border-radius: 2px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+    }
+    .tb-badge--ok      { background: rgba(0,255,136,0.12); color: var(--green); border: 1px solid rgba(0,255,136,0.2); }
+    .tb-badge--warn    { background: rgba(255,179,0,0.12);  color: var(--amber); border: 1px solid rgba(255,179,0,0.25); }
+    .tb-badge--critical{ background: rgba(255,23,68,0.15);  color: var(--red);   border: 1px solid rgba(255,23,68,0.3); animation: badge-pulse 1s infinite; }
+    @keyframes badge-pulse { 0%,100%{opacity:1} 50%{opacity:0.5} }
+    #sys-status-badge { transition: none; }
+
+    .tb-btn {
+      font-family: var(--mono);
+      font-size: 10px;
+      padding: 4px 14px;
+      border-radius: 2px;
+      border: 1px solid var(--border-hot);
+      background: transparent;
+      color: var(--cyan);
+      cursor: pointer;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      transition: background 0.2s;
+    }
+    .tb-btn:hover { background: rgba(0,229,255,0.1); }
+
+    /* ═════════════════════════════════════════════════
+       MAIN LAYOUT  3-column
+    ═════════════════════════════════════════════════ */
+    #layout {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 220px 1fr 280px;
+      grid-template-rows: 1fr;
+      overflow: hidden;
+    }
+
+    /* ── LEFT PANEL — SYSTEM MODULES ──────────────── */
+    #panel-left {
+      background: var(--panel);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .panel-header {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      font-size: 10px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--text2);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .ph-dot { width:6px; height:6px; border-radius:50%; background:var(--cyan); box-shadow: 0 0 6px var(--cyan); }
+
+    #module-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px;
+    }
+    .module-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 10px;
+      border-radius: 4px;
+      cursor: pointer;
+      transition: background 0.15s;
+      margin-bottom: 2px;
+      border: 1px solid transparent;
+      user-select: none;
+    }
+    .module-item:hover { background: rgba(0,229,255,0.05); border-color: var(--border); }
+    .module-item.active { background: rgba(0,229,255,0.08); border-color: rgba(0,229,255,0.25); }
+    .module-item.critical { border-color: rgba(255,23,68,0.4); background: rgba(255,23,68,0.04); }
+    .module-item.damaged  { border-color: rgba(255,179,0,0.3); background: rgba(255,179,0,0.03); }
+    .module-item.healing  { border-color: rgba(0,255,136,0.3); background: rgba(0,255,136,0.03); }
+
+    .module-icon { font-size: 14px; flex-shrink: 0; }
+    .module-info { flex: 1; min-width: 0; }
+    .module-name { font-size: 11px; font-weight: 700; letter-spacing: 0.04em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .module-sub  { font-size: 9px; color: var(--text2); letter-spacing: 0.06em; margin-top: 1px; }
+    .module-health-bar {
+      width: 100%;
+      height: 2px;
+      background: rgba(255,255,255,0.06);
+      border-radius: 1px;
+      margin-top: 5px;
+      overflow: hidden;
+    }
+    .module-health-fill {
+      height: 100%;
+      border-radius: 1px;
+      transition: width 0.3s ease, background 0.3s;
+    }
+
+    /* Integrity meter in left panel */
+    #integrity-block {
+      padding: 14px;
+      border-top: 1px solid var(--border);
+      background: var(--panel2);
+    }
+    .ib-label { font-size: 9px; color: var(--text2); letter-spacing: 0.14em; text-transform: uppercase; margin-bottom: 8px; }
+    .ib-value { font-size: 26px; font-weight: 700; }
+    .ib-bar {
+      width: 100%;
+      height: 4px;
+      background: rgba(255,255,255,0.06);
+      border-radius: 2px;
+      margin-top: 8px;
+      overflow: hidden;
+    }
+    .ib-fill {
+      height: 100%;
+      border-radius: 2px;
+      transition: width 0.4s ease, background 0.4s;
+    }
+
+    /* ── CENTER PANEL — CODE EDITOR ───────────────── */
+    #panel-center {
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      background: var(--bg);
+    }
+
+    #editor-tabs {
+      display: flex;
+      background: var(--panel);
+      border-bottom: 1px solid var(--border);
+      overflow-x: auto;
+    }
+    .editor-tab {
+      padding: 8px 18px;
+      font-size: 11px;
+      color: var(--text2);
+      cursor: pointer;
+      border-right: 1px solid var(--border);
+      white-space: nowrap;
+      border-bottom: 2px solid transparent;
+      transition: all 0.15s;
+      user-select: none;
+      position: relative;
+    }
+    .editor-tab.active { color: var(--text1); border-bottom-color: var(--cyan); background: var(--bg); }
+    .editor-tab:hover:not(.active) { color: var(--text1); background: rgba(255,255,255,0.03); }
+    .editor-tab .tab-status {
+      display: inline-block;
+      width: 7px; height: 7px;
+      border-radius: 50%;
+      margin-right: 7px;
+    }
+    .editor-tab .tab-dmg {
+      position: absolute;
+      top: 2px; right: 4px;
+      font-size: 8px;
+      color: var(--red);
+    }
+
+    #code-area {
+      flex: 1;
+      overflow: auto;
+      padding: 0;
+      position: relative;
+    }
+
+    #code-display {
+      display: flex;
+      min-height: 100%;
+      font-size: 12.5px;
+      line-height: 22px;
+    }
+
+    #line-numbers {
+      padding: 16px 0;
+      width: 44px;
+      flex-shrink: 0;
+      text-align: right;
+      color: var(--text3);
+      background: rgba(0,0,0,0.15);
+      border-right: 1px solid var(--border);
+      font-size: 11px;
+      user-select: none;
+    }
+    .ln { padding-right: 10px; display: block; }
+    .ln.damaged  { color: var(--amber); }
+    .ln.critical { color: var(--red); }
+
+    #code-content {
+      flex: 1;
+      padding: 16px 24px;
+      cursor: crosshair;
+      position: relative;
+    }
+
+    .code-line {
+      display: block;
+      position: relative;
+      border-radius: 2px;
+      padding: 0 4px;
+      margin: 0 -4px;
+      transition: background 0.15s;
+      white-space: pre;
+    }
+    .code-line:hover { background: rgba(255,255,255,0.025); }
+    .code-line.damaged {
+      background: rgba(255,179,0,0.08);
+      animation: line-glitch 2s infinite;
+    }
+    .code-line.critical {
+      background: rgba(255,23,68,0.12);
+      animation: line-critical 0.8s infinite;
+    }
+    .code-line.healing {
+      background: rgba(0,255,136,0.08);
+      animation: line-heal 1.5s infinite;
+    }
+    .code-line.healthy { background: transparent; }
+    @keyframes line-glitch {
+      0%,90%,100%{opacity:1}
+      91%{opacity:0.3; transform: translateX(2px)}
+      93%{opacity:0.8; transform: translateX(-1px)}
+    }
+    @keyframes line-critical {
+      0%,100%{opacity:1; background: rgba(255,23,68,0.12)}
+      50%{opacity:0.7; background: rgba(255,23,68,0.22)}
+    }
+    @keyframes line-heal {
+      0%,100%{background: rgba(0,255,136,0.08)}
+      50%{background: rgba(0,255,136,0.18)}
+    }
+
+    /* Corruption overlay on a line */
+    .code-line .corruption {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      font-family: var(--mono);
+      color: var(--red);
+      opacity: 0.7;
+      white-space: pre;
+      overflow: hidden;
+    }
+
+    /* Click ripple */
+    .damage-ripple {
+      position: absolute;
+      width: 60px; height: 60px;
+      border-radius: 50%;
+      border: 2px solid var(--red);
+      transform: translate(-50%, -50%) scale(0);
+      animation: ripple-anim 0.6s ease-out forwards;
+      pointer-events: none;
+      z-index: 10;
+    }
+    @keyframes ripple-anim {
+      to { transform: translate(-50%,-50%) scale(3); opacity: 0; }
+    }
+
+    /* Syntax colors */
+    .s-kw   { color: #c792ea; }
+    .s-fn   { color: var(--cyan); }
+    .s-num  { color: var(--amber); }
+    .s-str  { color: #c3e88d; }
+    .s-cmt  { color: var(--text3); font-style: italic; }
+    .s-dec  { color: #82b1ff; }
+    .s-cls  { color: #ffcb6b; }
+    .s-var  { color: var(--text1); }
+    .s-op   { color: var(--text2); }
+    .s-kw2  { color: #89ddff; }
+
+    /* Status bar bottom */
+    #editor-statusbar {
+      height: 24px;
+      background: #0a1628;
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      padding: 0 16px;
+      gap: 20px;
+      font-size: 10px;
+      color: var(--text2);
+      letter-spacing: 0.08em;
+      flex-shrink: 0;
+    }
+    .sb-item { display: flex; align-items: center; gap: 5px; }
+    .sb-dot  { width: 5px; height: 5px; border-radius: 50%; }
+    #sb-mode { color: var(--cyan); }
+    #sb-damaged-count { color: var(--amber); }
+    #sb-critical-count { color: var(--red); }
+
+    /* CLICK INSTRUCTION HINT */
+    #click-hint {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      text-align: center;
+      pointer-events: none;
+      transition: opacity 0.5s;
+    }
+    #click-hint .hint-icon { font-size: 32px; margin-bottom: 10px; }
+    #click-hint .hint-text { font-size: 12px; color: var(--text2); line-height: 1.6; }
+    #click-hint .hint-accent { color: var(--cyan); }
+
+    /* ── RIGHT PANEL — LOGS + VITALS ──────────────── */
+    #panel-right {
+      background: var(--panel);
+      border-left: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* Vitals grid */
+    #vitals {
+      padding: 10px;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+    .vital-card {
+      background: var(--panel2);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      padding: 8px 10px;
+    }
+    .vital-label { font-size: 9px; color: var(--text2); letter-spacing: 0.1em; text-transform: uppercase; }
+    .vital-value { font-size: 16px; font-weight: 700; margin-top: 3px; }
+    .vital-sub   { font-size: 9px; color: var(--text2); margin-top: 1px; }
+    .vc--cyan   { border-color: rgba(0,229,255,0.25); }
+    .vc--amber  { border-color: rgba(255,179,0,0.25); }
+    .vc--red    { border-color: rgba(255,23,68,0.25); }
+    .vc--green  { border-color: rgba(0,255,136,0.25); }
+    .vc--cyan .vital-value   { color: var(--cyan); }
+    .vc--amber .vital-value  { color: var(--amber); }
+    .vc--red .vital-value    { color: var(--red); }
+    .vc--green .vital-value  { color: var(--green); }
+
+    /* Sparkline canvas */
+    .sparkline { display: block; margin-top: 4px; }
+
+    /* Log terminal */
+    #log-area {
+      flex: 1;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    #log-header { /* uses panel-header class */ }
+    #log-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 8px;
+    }
+    .log-entry {
+      display: flex;
+      gap: 8px;
+      padding: 3px 6px;
+      border-radius: 2px;
+      margin-bottom: 1px;
+      font-size: 10.5px;
+      line-height: 1.5;
+      animation: log-in 0.25s ease;
+    }
+    @keyframes log-in {
+      from { opacity: 0; transform: translateY(4px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    .log-time { color: var(--text3); flex-shrink: 0; width: 58px; }
+    .log-level{ flex-shrink: 0; width: 50px; font-weight: 700; }
+    .log-msg  { flex: 1; word-break: break-all; }
+    .log-entry.log-info    .log-level { color: var(--cyan); }
+    .log-entry.log-warn    .log-level { color: var(--amber); background: rgba(255,179,0,0.07); padding: 0 4px; border-radius: 2px; }
+    .log-entry.log-crit    { background: rgba(255,23,68,0.06); }
+    .log-entry.log-crit    .log-level { color: var(--red); }
+    .log-entry.log-heal    .log-level { color: var(--green); }
+    .log-entry.log-sys     .log-level { color: var(--purple); }
+
+    /* LLM output box */
+    #llm-box {
+      border-top: 1px solid var(--border);
+      background: var(--panel2);
+      max-height: 160px;
+      overflow-y: auto;
+    }
+    #llm-box .panel-header { background: rgba(0,229,255,0.04); }
+    #llm-content {
+      padding: 10px 12px;
+      font-size: 11px;
+      line-height: 1.65;
+      color: var(--text2);
+      min-height: 60px;
+    }
+    #llm-content .llm-highlight { color: var(--cyan); }
+    #llm-content .llm-critical  { color: var(--red); font-weight: 700; }
+    #llm-content .llm-heal      { color: var(--green); }
+
+    /* scrollbars */
+    ::-webkit-scrollbar { width: 4px; height: 4px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(0,229,255,0.2); border-radius: 2px; }
+  </style>
+</head>
+<body>
+
+<!-- ══════════════════════════════════════
+     TOP BAR
+══════════════════════════════════════ -->
+<div id="topbar">
+  <span class="tb-brand">◈ NOCIA-SIM</span>
+  <span class="tb-sep">|</span>
+  <span class="tb-title">Real-Time Nociceptive Simulation · v2.1.0</span>
+  <span class="tb-spacer"></span>
+  <span class="tb-badge tb-badge--ok" id="sys-status-badge">NOMINAL</span>
+  <button class="tb-btn" id="btn-inject-damage">⚡ INJECT DAMAGE</button>
+  <button class="tb-btn" id="btn-force-heal">⟳ FORCE REGEN.</button>
+  <button class="tb-btn" id="btn-reset">↺ RESET</button>
+</div>
+
+<!-- ══════════════════════════════════════
+     MAIN LAYOUT
+══════════════════════════════════════ -->
+<div id="layout">
+
+  <!-- LEFT: Module Tree -->
+  <div id="panel-left">
+    <div class="panel-header">
+      <div class="ph-dot"></div>
+      SYSTEM MODULES
+    </div>
+    <div id="module-list"></div>
+    <div id="integrity-block">
+      <div class="ib-label">GLOBAL INTEGRITY</div>
+      <div class="ib-value" id="ib-value">100%</div>
+      <div class="ib-bar"><div class="ib-fill" id="ib-fill" style="width:100%;background:var(--green)"></div></div>
+    </div>
+  </div>
+
+  <!-- CENTER: Code Display -->
+  <div id="panel-center">
+    <div id="editor-tabs" role="tablist"></div>
+    <div id="code-area">
+      <div id="click-hint">
+        <div class="hint-icon">⚡</div>
+        <div class="hint-text">
+          <span class="hint-accent">CLICK ON ANY LINE</span><br>
+          to simulate a nociceptive damage event.<br>
+          The system will detect it and self-regenerate.
+        </div>
+      </div>
+      <div id="code-display">
+        <div id="line-numbers"></div>
+        <div id="code-content"></div>
+      </div>
+    </div>
+    <div id="editor-statusbar">
+      <div class="sb-item">
+        <div class="sb-dot" style="background:var(--green)"></div>
+        <span id="sb-mode">AUTOPRESERVATION ACTIVE</span>
+      </div>
+      <div class="sb-item">DAMAGED: <span id="sb-damaged-count">0</span></div>
+      <div class="sb-item">CRITICAL: <span id="sb-critical-count">0</span></div>
+      <div class="sb-item">REGEN: <span id="sb-healed-count" style="color:var(--green)">0</span></div>
+    </div>
+  </div>
+
+  <!-- RIGHT: Vitals + Logs -->
+  <div id="panel-right">
+    <div id="vitals">
+      <div class="vital-card vc--red">
+        <div class="vital-label">Δ LOSS</div>
+        <div class="vital-value" id="vt-loss">0.000</div>
+        <div class="vital-sub">threshold: 0.850</div>
+        <canvas class="sparkline" id="spark-loss" width="110" height="28"></canvas>
+      </div>
+      <div class="vital-card vc--cyan">
+        <div class="vital-label">Q-CONFIDENCE</div>
+        <div class="vital-value" id="vt-qconf">1.000</div>
+        <div class="vital-sub">política π(a|s)</div>
+        <canvas class="sparkline" id="spark-qconf" width="110" height="28"></canvas>
+      </div>
+      <div class="vital-card vc--amber">
+        <div class="vital-label">CRITICAL EVENTS</div>
+        <div class="vital-value" id="vt-events">0</div>
+        <div class="vital-sub">session total</div>
+      </div>
+      <div class="vital-card vc--green">
+        <div class="vital-label">REGEN. RATE</div>
+        <div class="vital-value" id="vt-regen">--</div>
+        <div class="vital-sub">lines/sec</div>
+      </div>
+    </div>
+    <div id="log-area">
+      <div class="panel-header" id="log-header">
+        <div class="ph-dot" style="background:var(--green)"></div>
+        SYSTEM LOG
+      </div>
+      <div id="log-scroll"></div>
+    </div>
+    <div id="llm-box">
+      <div class="panel-header">
+        <div class="ph-dot" style="background:var(--purple)"></div>
+        LLM · SEMANTIC INTERPRETER
+      </div>
+      <div id="llm-content">
+        <span style="color:var(--text3)">// Awaiting nociceptive event to interpret...</span>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+/* ══════════════════════════════════════════════════════
+   NOCIA-SIM ENGINE
+   ══════════════════════════════════════════════════════ */
+
+/* ── CÓDIGO FUENTE DE LA IA (modelo nociceptor) ──── */
+const SOURCE_FILES = {
+  'nociception_core.py': [
+    { raw: 'import torch', html: '<span class="s-kw">import</span> <span class="s-dec">torch</span>' },
+    { raw: 'import torch.nn as nn', html: '<span class="s-kw">import</span> <span class="s-dec">torch.nn</span> <span class="s-kw">as</span> <span class="s-dec">nn</span>' },
+    { raw: 'import numpy as np', html: '<span class="s-kw">import</span> <span class="s-dec">numpy</span> <span class="s-kw">as</span> <span class="s-dec">np</span>' },
+    { raw: '' },
+    { raw: '# ═══ NOCICEPTION CORE MODULE ═══════════════', html: '<span class="s-cmt"># ═══ NOCICEPTION CORE MODULE ═══════════════</span>' },
+    { raw: '' },
+    { raw: 'CRITICAL_THRESHOLD  = 0.850', html: '<span class="s-var">CRITICAL_THRESHOLD</span>  <span class="s-op">=</span> <span class="s-num">0.850</span>' },
+    { raw: 'CRITICAL_PENALTY    = -12.0', html: '<span class="s-var">CRITICAL_PENALTY</span>    <span class="s-op">=</span> <span class="s-num">-12.0</span>' },
+    { raw: 'HEAL_RATE           =  0.035', html: '<span class="s-var">HEAL_RATE</span>           <span class="s-op">=</span>  <span class="s-num">0.035</span>' },
+    { raw: 'AUTOPRESERVATION    =  True', html: '<span class="s-var">AUTOPRESERVATION</span>    <span class="s-op">=</span>  <span class="s-kw2">True</span>' },
+    { raw: '' },
+    { raw: 'class NociceptiveLayer(nn.Module):', html: '<span class="s-kw">class</span> <span class="s-cls">NociceptiveLayer</span><span class="s-op">(</span><span class="s-dec">nn.Module</span><span class="s-op">):</span>' },
+    { raw: '    """', html: '    <span class="s-str">"""</span>' },
+    { raw: '    Analogous to biological nociceptor neurons.', html: '    <span class="s-str">Analogous to biological nociceptor neurons.</span>' },
+    { raw: '    Fires when damage_signal exceeds threshold.', html: '    <span class="s-str">Fires when damage_signal exceeds threshold.</span>' },
+    { raw: '    """', html: '    <span class="s-str">"""</span>' },
+    { raw: '    def __init__(self, input_dim, threshold):', html: '    <span class="s-kw">def</span> <span class="s-fn">__init__</span><span class="s-op">(</span>self, input_dim, threshold<span class="s-op">):</span>' },
+    { raw: '        super().__init__()', html: '        <span class="s-fn">super</span><span class="s-op">().</span><span class="s-fn">__init__</span><span class="s-op">()</span>' },
+    { raw: '        self.threshold = threshold', html: '        self<span class="s-op">.</span>threshold <span class="s-op">=</span> threshold' },
+    { raw: '        self.fc = nn.Linear(input_dim, 1)', html: '        self<span class="s-op">.</span>fc <span class="s-op">=</span> <span class="s-dec">nn</span><span class="s-op">.</span><span class="s-fn">Linear</span><span class="s-op">(</span>input_dim, <span class="s-num">1</span><span class="s-op">)</span>' },
+    { raw: '        self.damage_history = []', html: '        self<span class="s-op">.</span>damage_history <span class="s-op">=</span> <span class="s-op">[]</span>' },
+    { raw: '' },
+    { raw: '    def forward(self, x):', html: '    <span class="s-kw">def</span> <span class="s-fn">forward</span><span class="s-op">(</span>self, x<span class="s-op">):</span>' },
+    { raw: '        signal = torch.sigmoid(self.fc(x))', html: '        signal <span class="s-op">=</span> <span class="s-dec">torch</span><span class="s-op">.</span><span class="s-fn">sigmoid</span><span class="s-op">(</span>self<span class="s-op">.</span><span class="s-fn">fc</span><span class="s-op">(</span>x<span class="s-op">))</span>' },
+    { raw: '        if signal > self.threshold:', html: '        <span class="s-kw">if</span> signal <span class="s-op">&gt;</span> self<span class="s-op">.</span>threshold<span class="s-op">:</span>' },
+    { raw: '            return self._critical_alert(signal)', html: '            <span class="s-kw">return</span> self<span class="s-op">.</span><span class="s-fn">_critical_alert</span><span class="s-op">(</span>signal<span class="s-op">)</span>' },
+    { raw: '        return signal * HEAL_RATE', html: '        <span class="s-kw">return</span> signal <span class="s-op">*</span> <span class="s-var">HEAL_RATE</span>' },
+    { raw: '' },
+    { raw: '    def _critical_alert(self, s):', html: '    <span class="s-kw">def</span> <span class="s-fn">_critical_alert</span><span class="s-op">(</span>self, s<span class="s-op">):</span>' },
+    { raw: '        """Nociceptive critical state protocol."""', html: '        <span class="s-str">"""Nociceptive critical state protocol."""</span>' },
+    { raw: '        self.damage_history.append(s.item())', html: '        self<span class="s-op">.</span>damage_history<span class="s-op">.</span><span class="s-fn">append</span><span class="s-op">(</span>s<span class="s-op">.</span><span class="s-fn">item</span><span class="s-op">())</span>' },
+    { raw: '        penalty = CRITICAL_PENALTY * s', html: '        penalty <span class="s-op">=</span> <span class="s-var">CRITICAL_PENALTY</span> <span class="s-op">*</span> s' },
+    { raw: '        return penalty  # Backprop forces avoidance', html: '        <span class="s-kw">return</span> penalty  <span class="s-cmt"># Backprop forces avoidance</span>' },
+  ],
+  'rl_agent.py': [
+    { raw: 'from nociception_core import NociceptiveLayer', html: '<span class="s-kw">from</span> <span class="s-dec">nociception_core</span> <span class="s-kw">import</span> <span class="s-cls">NociceptiveLayer</span>' },
+    { raw: '' },
+    { raw: '# ═══ REINFORCEMENT LEARNING AGENT ══════════', html: '<span class="s-cmt"># ═══ REINFORCEMENT LEARNING AGENT ══════════</span>' },
+    { raw: '' },
+    { raw: 'class SelfPreservingAgent:', html: '<span class="s-kw">class</span> <span class="s-cls">SelfPreservingAgent</span><span class="s-op">:</span>' },
+    { raw: '    MAX_EPISODES = 10_000', html: '    <span class="s-var">MAX_EPISODES</span> <span class="s-op">=</span> <span class="s-num">10_000</span>' },
+    { raw: '    GAMMA        = 0.99  # discount factor', html: '    <span class="s-var">GAMMA</span>        <span class="s-op">=</span> <span class="s-num">0.99</span>  <span class="s-cmt"># discount factor</span>' },
+    { raw: '    EPSILON      = 1.0  # exploration rate', html: '    <span class="s-var">EPSILON</span>      <span class="s-op">=</span> <span class="s-num">1.0</span>  <span class="s-cmt"># exploration rate</span>' },
+    { raw: '    BATCH_SIZE   = 64', html: '    <span class="s-var">BATCH_SIZE</span>   <span class="s-op">=</span> <span class="s-num">64</span>' },
+    { raw: '' },
+    { raw: '    def __init__(self, env):', html: '    <span class="s-kw">def</span> <span class="s-fn">__init__</span><span class="s-op">(</span>self, env<span class="s-op">):</span>' },
+    { raw: '        self.env = env', html: '        self<span class="s-op">.</span>env <span class="s-op">=</span> env' },
+    { raw: '        self.nociceptor = NociceptiveLayer(128, 0.85)', html: '        self<span class="s-op">.</span>nociceptor <span class="s-op">=</span> <span class="s-cls">NociceptiveLayer</span><span class="s-op">(</span><span class="s-num">128</span>, <span class="s-num">0.85</span><span class="s-op">)</span>' },
+    { raw: '        self.memory = ReplayBuffer(capacity=50_000)', html: '        self<span class="s-op">.</span>memory <span class="s-op">=</span> <span class="s-cls">ReplayBuffer</span><span class="s-op">(</span>capacity=<span class="s-num">50_000</span><span class="s-op">)</span>' },
+    { raw: '        self.q_network = DQN(obs_dim=128, act_dim=8)', html: '        self<span class="s-op">.</span>q_network <span class="s-op">=</span> <span class="s-cls">DQN</span><span class="s-op">(</span>obs_dim=<span class="s-num">128</span>, act_dim=<span class="s-num">8</span><span class="s-op">)</span>' },
+    { raw: '' },
+    { raw: '    def select_action(self, state, epsilon):', html: '    <span class="s-kw">def</span> <span class="s-fn">select_action</span><span class="s-op">(</span>self, state, epsilon<span class="s-op">):</span>' },
+    { raw: '        if np.random.rand() < epsilon:', html: '        <span class="s-kw">if</span> <span class="s-dec">np</span><span class="s-op">.</span>random<span class="s-op">.</span><span class="s-fn">rand</span><span class="s-op">() &lt;</span> epsilon<span class="s-op">:</span>' },
+    { raw: '            return self.env.action_space.sample()', html: '            <span class="s-kw">return</span> self<span class="s-op">.</span>env<span class="s-op">.</span>action_space<span class="s-op">.</span><span class="s-fn">sample</span><span class="s-op">()</span>' },
+    { raw: '        return self.q_network.best_action(state)', html: '        <span class="s-kw">return</span> self<span class="s-op">.</span>q_network<span class="s-op">.</span><span class="s-fn">best_action</span><span class="s-op">(</span>state<span class="s-op">)</span>' },
+    { raw: '' },
+    { raw: '    def train_step(self):', html: '    <span class="s-kw">def</span> <span class="s-fn">train_step</span><span class="s-op">(</span>self<span class="s-op">):</span>' },
+    { raw: '        batch = self.memory.sample(self.BATCH_SIZE)', html: '        batch <span class="s-op">=</span> self<span class="s-op">.</span>memory<span class="s-op">.</span><span class="s-fn">sample</span><span class="s-op">(</span>self<span class="s-op">.</span><span class="s-var">BATCH_SIZE</span><span class="s-op">)</span>' },
+    { raw: '        loss = self._compute_td_loss(batch)', html: '        loss <span class="s-op">=</span> self<span class="s-op">.</span><span class="s-fn">_compute_td_loss</span><span class="s-op">(</span>batch<span class="s-op">)</span>' },
+    { raw: '        # Nociceptive check on computed loss', html: '        <span class="s-cmt"># Nociceptive check on computed loss</span>' },
+    { raw: '        pain = self.nociceptor(loss)', html: '        pain <span class="s-op">=</span> self<span class="s-op">.</span><span class="s-fn">nociceptor</span><span class="s-op">(</span>loss<span class="s-op">)</span>' },
+    { raw: '        if pain.item() < 0:', html: '        <span class="s-kw">if</span> pain<span class="s-op">.</span><span class="s-fn">item</span><span class="s-op">() &lt;</span> <span class="s-num">0</span><span class="s-op">:</span>' },
+    { raw: '            self._activate_autopreservation()', html: '            self<span class="s-op">.</span><span class="s-fn">_activate_autopreservation</span><span class="s-op">()</span>' },
+  ],
+  'autopreservation.py': [
+    { raw: '# ═══ AUTOPRESERVATION PROTOCOL ════════════', html: '<span class="s-cmt"># ═══ AUTOPRESERVATION PROTOCOL ════════════</span>' },
+    { raw: '# Activates when NociceptiveLayer fires.', html: '<span class="s-cmt"># Activates when NociceptiveLayer fires.</span>' },
+    { raw: '' },
+    { raw: 'class AutoPreservationProtocol:', html: '<span class="s-kw">class</span> <span class="s-cls">AutoPreservationProtocol</span><span class="s-op">:</span>' },
+    { raw: '    """', html: '    <span class="s-str">"""</span>' },
+    { raw: '    Biologically inspired: repair damaged weights,', html: '    <span class="s-str">Biologically inspired: repair damaged weights,</span>' },
+    { raw: '    re-route computation around critical nodes.', html: '    <span class="s-str">re-route computation around critical nodes.</span>' },
+    { raw: '    """', html: '    <span class="s-str">"""</span>' },
+    { raw: '' },
+    { raw: '    REPAIR_EPOCHS = 5', html: '    <span class="s-var">REPAIR_EPOCHS</span> <span class="s-op">=</span> <span class="s-num">5</span>' },
+    { raw: '    REROUTE_DEPTH = 3', html: '    <span class="s-var">REROUTE_DEPTH</span> <span class="s-op">=</span> <span class="s-num">3</span>' },
+    { raw: '' },
+    { raw: '    def activate(self, agent, damaged_layer):', html: '    <span class="s-kw">def</span> <span class="s-fn">activate</span><span class="s-op">(</span>self, agent, damaged_layer<span class="s-op">):</span>' },
+    { raw: '        print("⚕  AUTOPRESERVATION: INITIATED")', html: '        <span class="s-fn">print</span><span class="s-op">(</span><span class="s-str">"⚕  AUTOPRESERVATION: INITIATED"</span><span class="s-op">)</span>' },
+    { raw: '        self._isolate_damage(damaged_layer)', html: '        self<span class="s-op">.</span><span class="s-fn">_isolate_damage</span><span class="s-op">(</span>damaged_layer<span class="s-op">)</span>' },
+    { raw: '        self._reroute_computation(agent)', html: '        self<span class="s-op">.</span><span class="s-fn">_reroute_computation</span><span class="s-op">(</span>agent<span class="s-op">)</span>' },
+    { raw: '        self._repair_weights(agent)', html: '        self<span class="s-op">.</span><span class="s-fn">_repair_weights</span><span class="s-op">(</span>agent<span class="s-op">)</span>' },
+    { raw: '' },
+    { raw: '    def _isolate_damage(self, layer):', html: '    <span class="s-kw">def</span> <span class="s-fn">_isolate_damage</span><span class="s-op">(</span>self, layer<span class="s-op">):</span>' },
+    { raw: '        layer.requires_grad_(False)  # freeze', html: '        layer<span class="s-op">.</span><span class="s-fn">requires_grad_</span><span class="s-op">(</span><span class="s-kw2">False</span><span class="s-op">)</span>  <span class="s-cmt"># freeze</span>' },
+    { raw: '        print(f"  → Layer isolated: {layer}")', html: '        <span class="s-fn">print</span><span class="s-op">(</span><span class="s-str">f"  → Layer isolated: {layer}"</span><span class="s-op">)</span>' },
+    { raw: '' },
+    { raw: '    def _reroute_computation(self, agent):', html: '    <span class="s-kw">def</span> <span class="s-fn">_reroute_computation</span><span class="s-op">(</span>self, agent<span class="s-op">):</span>' },
+    { raw: '        # Skip damaged nodes → bypass pathway', html: '        <span class="s-cmt"># Skip damaged nodes → bypass pathway</span>' },
+    { raw: '        agent.topology.add_bypass(depth=self.REROUTE_DEPTH)', html: '        agent<span class="s-op">.</span>topology<span class="s-op">.</span><span class="s-fn">add_bypass</span><span class="s-op">(</span>depth=self<span class="s-op">.</span><span class="s-var">REROUTE_DEPTH</span><span class="s-op">)</span>' },
+    { raw: '' },
+    { raw: '    def _repair_weights(self, agent):', html: '    <span class="s-kw">def</span> <span class="s-fn">_repair_weights</span><span class="s-op">(</span>self, agent<span class="s-op">):</span>' },
+    { raw: '        for epoch in range(self.REPAIR_EPOCHS):', html: '        <span class="s-kw">for</span> epoch <span class="s-kw">in</span> <span class="s-fn">range</span><span class="s-op">(</span>self<span class="s-op">.</span><span class="s-var">REPAIR_EPOCHS</span><span class="s-op">):</span>' },
+    { raw: '            agent.q_network.rebalance_gradients()', html: '            agent<span class="s-op">.</span>q_network<span class="s-op">.</span><span class="s-fn">rebalance_gradients</span><span class="s-op">()</span>' },
+    { raw: '            agent.optimizer.step()  # gradual recovery', html: '            agent<span class="s-op">.</span>optimizer<span class="s-op">.</span><span class="s-fn">step</span><span class="s-op">()</span>  <span class="s-cmt"># gradual recovery</span>' },
+    { raw: '        print("✓  SYSTEM INTEGRITY: RESTORED")', html: '        <span class="s-fn">print</span><span class="s-op">(</span><span class="s-str">"✓  SYSTEM INTEGRITY: RESTORED"</span><span class="s-op">)</span>' },
+  ],
+};
+
+/* ── SYSTEM MODULES DEFINITION ─────────────────── */
+const MODULES = [
+  { id: 'noc',   name: 'NociceptiveLayer',  icon: '⚡', sub: 'nociception_core.py',  health: 100, file: 'nociception_core.py' },
+  { id: 'rl',    name: 'RLAgent',           icon: '🧠', sub: 'rl_agent.py',          health: 100, file: 'rl_agent.py' },
+  { id: 'ap',    name: 'AutoPreservation',  icon: '⚕', sub: 'autopreservation.py',  health: 100, file: 'autopreservation.py' },
+  { id: 'mem',   name: 'ReplayBuffer',      icon: '💾', sub: 'memory.py',            health: 100, file: 'nociception_core.py' },
+  { id: 'llm',   name: 'LLM Interpreter',  icon: '◈', sub: 'llm_bridge.py',        health: 100, file: 'rl_agent.py' },
+];
+
+/* ── STATE ─────────────────────────────────────── */
+const State = {
+  activeFile: 'nociception_core.py',
+  lineStatus: {},   // lineKey → 'damaged' | 'critical' | 'healing' | 'healthy'
+  totalDamaged: 0,
+  totalCritical: 0,
+  totalHealed: 0,
+  regenRateArr: [],
+  lossHistory: [],
+  qconfHistory: [],
+  criticalEvents: 0,
+  hintDismissed: false,
+  loss: 0,
+  qconf: 1.0,
+  globalIntegrity: 100,
+  moduleHealth: { noc:100, rl:100, ap:100, mem:100, llm:100 },
+  healQueue: [],
+};
+
+/* ── UTILS ─────────────────────────────────────── */
+const $ = id => document.getElementById(id);
+const rnd = (a, b) => a + Math.random() * (b - a);
+const rndInt = (a, b) => Math.floor(rnd(a, b + 1));
+const rndChoice = arr => arr[rndInt(0, arr.length - 1)];
+const now = () => new Date().toLocaleTimeString('en-US', { hour:'2-digit', minute:'2-digit', second:'2-digit' });
+
+/* ── CORRUPTION CHARS ──────────────────────────── */
+const CORRUPT_CHARS = '█▓▒░⣿⣶⣤⣀▪▫◆◇∂∇∫≈≠≡±×÷';
+function randomCorruption(len) {
+  let s = '';
+  for (let i = 0; i < len; i++) s += rndChoice(CORRUPT_CHARS.split(''));
+  return s;
+}
+
+/* ── LOG ────────────────────────────────────────── */
+const LOG_MAX = 200;
+function log(level, msg) {
+  const scroll = $('log-scroll');
+  const entry = document.createElement('div');
+  entry.className = `log-entry log-${level}`;
+  const levelLabels = { info:'INFO', warn:'WARN', crit:'CRIT', heal:'HEAL', sys:'SYS' };
+  entry.innerHTML = `<span class="log-time">${now()}</span><span class="log-level">${levelLabels[level]||level.toUpperCase()}</span><span class="log-msg">${msg}</span>`;
+  scroll.appendChild(entry);
+  // Keep max entries
+  while (scroll.children.length > LOG_MAX) scroll.removeChild(scroll.firstChild);
+  scroll.scrollTop = scroll.scrollHeight;
+}
+
+/* ── LLM INTERPRETATIONS ───────────────────────── */
+const LLM_DAMAGE_MSGS = [
+  line => `<span class="llm-critical">⚠ NOCICEPTIVE ALERT</span> at line ${line}. Δloss exceeds threshold. Initiating <span class="llm-highlight">self-preservation</span> protocol.`,
+  line => `Damage signal detected [L${line}]. <span class="llm-critical">Cognitive state: DISTURBED.</span> Loss function has collapsed. Redistributing gradients...`,
+  line => `<span class="llm-critical">CRITICAL_STATE_ALERT</span> · L${line} · Agent has detected an anomaly in its own source code. Activating <span class="llm-highlight">topological bypass</span>.`,
+  line => `Nociceptive event registered. Line ${line} marked as <span class="llm-critical">DAMAGED</span>. Self-preservation protocol active. Estimated regeneration time: ${rndInt(3,8)}s.`,
+];
+const LLM_HEAL_MSGS = [
+  n => `<span class="llm-heal">✓ REGEN COMPLETE</span> · ${n} line(s) restored. Integrity recovered. Agent resumes optimal policy π.`,
+  n => `<span class="llm-heal">Self-repair</span> process successful. ${n} code segment(s) have been regenerated. Q-confidence: <span class="llm-highlight">STABILIZING</span>.`,
+  n => `<span class="llm-heal">AUTOPRESERVATION PROTOCOL · SUCCESS.</span> ${n} event(s) resolved. System returning to NOMINAL state.`,
+];
+const LLM_CRITICAL_MSGS = [
+  () => `<span class="llm-critical">⚡ MULTIPLE FAILURES DETECTED.</span> System in <span class="llm-critical">EMERGENCY</span> state. Agent prioritizes self-preservation above all tasks.`,
+  () => `<span class="llm-critical">SIMULATED CONSCIOUSNESS: DISTURBED.</span> LLM cannot guarantee output coherence. Δloss critical. <span class="llm-highlight">Recommendation: RESET.</span>`,
+];
+
+function setLLM(html) {
+  $('llm-content').innerHTML = html;
+}
+
+/* ── LLM INTEGRATION POINT ─────────────────────────
+   To connect a real LLM, deploy /api/interpret.js
+   (included in this repo) and replace every setLLM()
+   call below with callLLM(params, fallback).
+
+   Example drop-in replacement:
+   ─────────────────────────────────────────────────
+   let _lastLLMCall = 0;
+   async function callLLM(params, fallback) {
+     if (Date.now() - _lastLLMCall < 10000) { setLLM(fallback); return; }
+     _lastLLMCall = Date.now();
+     setLLM('<span style="color:var(--text3)">⟳ Analyzing...</span>');
+     try {
+       const r = await fetch('/api/interpret', { method:'POST',
+         headers:{'Content-Type':'application/json'}, body:JSON.stringify(params) });
+       const { text } = await r.json();
+       setLLM(text);
+     } catch(_) { setLLM(fallback); }
+   }
+   ─────────────────────────────────────────────────
+   params shape: { region, loss, qconf, events, context }
+   context values: 'damage' | 'critical' | 'heal' | 'mass_damage'
+   ──────────────────────────────────────────────── */
+
+/* ── MODULE LIST ────────────────────────────────── */
+function renderModules() {
+  const list = $('module-list');
+  list.innerHTML = '';
+  MODULES.forEach(m => {
+    const h = State.moduleHealth[m.id];
+    const cls = h > 80 ? '' : h > 50 ? 'damaged' : h > 20 ? 'critical' : 'critical';
+    const isActive = m.file === State.activeFile ? 'active' : '';
+    const barColor = h > 80 ? 'var(--green)' : h > 50 ? 'var(--amber)' : 'var(--red)';
+    const div = document.createElement('div');
+    div.className = `module-item ${cls} ${isActive}`;
+    div.innerHTML = `
+      <span class="module-icon">${m.icon}</span>
+      <div class="module-info">
+        <div class="module-name">${m.name}</div>
+        <div class="module-sub">${m.sub}</div>
+        <div class="module-health-bar">
+          <div class="module-health-fill" style="width:${h}%;background:${barColor}"></div>
+        </div>
+      </div>`;
+    div.addEventListener('click', () => switchFile(m.file));
+    list.appendChild(div);
+  });
+}
+
+/* ── TABS ───────────────────────────────────────── */
+function renderTabs() {
+  const tabsEl = $('editor-tabs');
+  tabsEl.innerHTML = '';
+  Object.keys(SOURCE_FILES).forEach(fname => {
+    const tab = document.createElement('div');
+    tab.className = 'editor-tab' + (fname === State.activeFile ? ' active' : '');
+    tab.dataset.file = fname;
+    const fileLines = SOURCE_FILES[fname];
+    const damaged = fileLines.filter((_, i) => {
+      const key = `${fname}:${i}`;
+      return State.lineStatus[key] === 'damaged' || State.lineStatus[key] === 'critical';
+    }).length;
+    const dotColor = damaged > 5 ? '#ff1744' : damaged > 0 ? '#ffb300' : '#00ff88';
+    tab.innerHTML = `<span class="tab-status" style="background:${dotColor}"></span>${fname}${damaged ? `<span class="tab-dmg">⚠${damaged}</span>` : ''}`;
+    tab.addEventListener('click', () => switchFile(fname));
+    tabsEl.appendChild(tab);
+  });
+}
+
+function switchFile(fname) {
+  State.activeFile = fname;
+  renderTabs();
+  renderModules();
+  renderCode();
+}
+
+/* ── CODE RENDERER ──────────────────────────────── */
+function renderCode() {
+  const linesEl   = $('line-numbers');
+  const contentEl = $('code-content');
+  const fileLines = SOURCE_FILES[State.activeFile];
+
+  let lnHTML = '', codeHTML = '';
+
+  fileLines.forEach((line, i) => {
+    const key    = `${State.activeFile}:${i}`;
+    const status = State.lineStatus[key] || 'healthy';
+    const lnClass = status === 'damaged' ? 'damaged' : status === 'critical' ? 'critical' : '';
+
+    lnHTML += `<span class="ln ${lnClass}">${(i + 1).toString().padStart(3,' ')}</span>`;
+
+    let lineContent = line.html !== undefined ? line.html : escapeHtml(line.raw);
+    let corruption  = '';
+    if (status === 'critical') {
+      const cLen = rndInt(8, 20);
+      corruption = `<span class="corruption">${randomCorruption(cLen)}</span>`;
+    } else if (status === 'damaged') {
+      const cLen = rndInt(3, 10);
+      // partial corruption at end
+      corruption = `<span class="corruption" style="left:auto;right:0;width:auto;padding:0 4px;">${randomCorruption(cLen)}</span>`;
+    }
+
+    codeHTML += `<span class="code-line ${status}" data-line="${i}" data-file="${State.activeFile}">${lineContent}${corruption}</span>`;
+  });
+
+  linesEl.innerHTML   = lnHTML;
+  contentEl.innerHTML = codeHTML;
+
+  // Bind click events
+  contentEl.querySelectorAll('.code-line').forEach(el => {
+    el.addEventListener('click', onCodeLineClick);
+  });
+
+  // Hide or show hint
+  const totalDmg = Object.values(State.lineStatus).filter(v => v !== 'healthy').length;
+  const hint = $('click-hint');
+  if (hint) hint.style.opacity = (totalDmg > 0 || State.hintDismissed) ? '0' : '1';
+}
+
+function escapeHtml(str) {
+  return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+/* ── CLICK DAMAGE ───────────────────────────────── */
+function onCodeLineClick(e) {
+  State.hintDismissed = true;
+  const line = parseInt(e.currentTarget.dataset.line);
+  const file = e.currentTarget.dataset.file;
+  applyDamage(file, line, e);
+}
+
+function applyDamage(file, lineIdx, e) {
+  const key    = `${file}:${lineIdx}`;
+  const status = State.lineStatus[key] || 'healthy';
+
+  // Ripple
+  if (e) {
+    const area   = $('code-area');
+    const rect   = area.getBoundingClientRect();
+    const ripple = document.createElement('div');
+    ripple.className = 'damage-ripple';
+    ripple.style.left = `${e.clientX - rect.left}px`;
+    ripple.style.top  = `${e.clientY - rect.top}px`;
+    area.appendChild(ripple);
+    setTimeout(() => ripple.remove(), 700);
+  }
+
+  // Escalate damage
+  if (status === 'healthy') {
+    State.lineStatus[key] = 'damaged';
+    State.totalDamaged++;
+    log('warn', `Damage at ${file}:L${lineIdx + 1} — nociceptive signal activated`);
+    setLLM(rndChoice(LLM_DAMAGE_MSGS)(lineIdx + 1));
+    // 🔌 LLM: callLLM({ region:file, loss:State.loss.toFixed(3), qconf:State.qconf.toFixed(3), events:State.criticalEvents, context:'damage' }, rndChoice(LLM_DAMAGE_MSGS)(lineIdx+1));
+  } else if (status === 'damaged') {
+    State.lineStatus[key] = 'critical';
+    State.totalCritical++;
+    State.criticalEvents++;
+    log('crit', `CRITICAL STATE ${file}:L${lineIdx + 1} — Δloss EXCEEDS THRESHOLD`);
+    if (State.criticalEvents > 3) setLLM(rndChoice(LLM_CRITICAL_MSGS)());
+    else setLLM(rndChoice(LLM_DAMAGE_MSGS)(lineIdx + 1));
+    // 🔌 LLM: callLLM({ region:file, loss:State.loss.toFixed(3), qconf:State.qconf.toFixed(3), events:State.criticalEvents, context:State.criticalEvents>3?'critical':'damage' }, rndChoice(LLM_DAMAGE_MSGS)(lineIdx+1));
+  } else {
+    return; // already critical or healing
+  }
+
+  // Update vitals
+  State.loss = Math.min(3.5, State.loss + rnd(0.2, 0.6));
+  State.qconf = Math.max(0.05, State.qconf - rnd(0.05, 0.15));
+
+  // Update module health
+  updateModuleHealth();
+
+  // Queue autohealing
+  const healDelay = rnd(3000, 8000);
+  State.healQueue.push({ key, lineIdx, file, at: Date.now() + healDelay });
+  log('sys', `Regeneration protocol scheduled in ${(healDelay/1000).toFixed(1)}s`);
+
+  renderCode();
+  renderTabs();
+  renderModules();
+  updateVitals();
+  updateStatusBar();
+  updateBadge();
+  updateIntegrityBlock();
+}
+
+/* ── AUTO-HEAL ENGINE ───────────────────────────── */
+let healCount = 0;
+let lastHealTime = Date.now();
+
+setInterval(() => {
+  const now_ = Date.now();
+  let healed = 0;
+  State.healQueue = State.healQueue.filter(item => {
+    if (now_ >= item.at) {
+      // Start healing animation
+      State.lineStatus[item.key] = 'healing';
+      renderCode();
+      // Complete heal after brief delay
+      setTimeout(() => {
+        State.lineStatus[item.key] = 'healthy';
+        State.totalHealed++;
+        healCount++;
+        healed++;
+        log('heal', `L${item.lineIdx + 1} [${item.file}] — regeneration complete`);
+        // Partial recovery
+        State.loss   = Math.max(0, State.loss - rnd(0.1, 0.3));
+        State.qconf  = Math.min(1.0, State.qconf + rnd(0.03, 0.1));
+        updateModuleHealth();
+        renderCode();
+        renderTabs();
+        renderModules();
+        updateVitals();
+        updateStatusBar();
+        updateBadge();
+        updateIntegrityBlock();
+        if (healed > 0) setLLM(rndChoice(LLM_HEAL_MSGS)(healed));
+        // 🔌 LLM: if (healed>0) callLLM({ region:'system', loss:State.loss.toFixed(3), qconf:State.qconf.toFixed(3), events:State.criticalEvents, context:'heal' }, rndChoice(LLM_HEAL_MSGS)(healed));
+      }, 1200);
+      return false; // remove from queue
+    }
+    return true;
+  });
+}, 500);
+
+/* Regen rate calc */
+setInterval(() => {
+  const elapsed = (Date.now() - lastHealTime) / 1000;
+  if (elapsed > 0) {
+    const rate = (healCount / elapsed).toFixed(2);
+    $('vt-regen').textContent = healCount > 0 ? rate : '--';
+  }
+}, 2000);
+
+/* ── MODULE HEALTH ──────────────────────────────── */
+function updateModuleHealth() {
+  // Compute health per module based on their file's damaged lines
+  const fileLineCounts = {};
+  Object.entries(State.lineStatus).forEach(([key, status]) => {
+    const [file] = key.split(':');
+    if (!fileLineCounts[file]) fileLineCounts[file] = { total: SOURCE_FILES[file]?.length || 1, bad: 0 };
+    if (status === 'damaged' || status === 'critical') fileLineCounts[file].bad++;
+  });
+
+  MODULES.forEach(m => {
+    const fc = fileLineCounts[m.file];
+    if (fc && fc.total > 0) {
+      State.moduleHealth[m.id] = Math.max(5, Math.round(100 * (1 - fc.bad / fc.total)));
+    } else {
+      State.moduleHealth[m.id] = 100;
+    }
+  });
+
+  // Global integrity
+  const avg = Object.values(State.moduleHealth).reduce((a, b) => a + b, 0) / MODULES.length;
+  State.globalIntegrity = Math.round(avg);
+}
+
+/* ── VITALS ─────────────────────────────────────── */
+function updateVitals() {
+  $('vt-loss').textContent   = State.loss.toFixed(3);
+  $('vt-loss').style.color   = State.loss > 0.85 ? 'var(--red)' : State.loss > 0.4 ? 'var(--amber)' : 'var(--green)';
+  $('vt-qconf').textContent  = State.qconf.toFixed(3);
+  $('vt-qconf').style.color  = State.qconf < 0.3 ? 'var(--red)' : State.qconf < 0.6 ? 'var(--amber)' : 'var(--cyan)';
+  $('vt-events').textContent = State.criticalEvents;
+  $('vt-events').style.color = State.criticalEvents > 5 ? 'var(--red)' : State.criticalEvents > 0 ? 'var(--amber)' : 'var(--green)';
+
+  // Push to history
+  State.lossHistory.push(State.loss);
+  State.qconfHistory.push(State.qconf);
+  if (State.lossHistory.length > 40) State.lossHistory.shift();
+  if (State.qconfHistory.length > 40) State.qconfHistory.shift();
+
+  drawSparkline('spark-loss',  State.lossHistory,  'var(--red)',  0, 3.5);
+  drawSparkline('spark-qconf', State.qconfHistory, 'var(--cyan)', 0, 1.0);
+}
+
+function drawSparkline(canvasId, data, color, min, max) {
+  const canvas = $(canvasId);
+  if (!canvas || data.length < 2) return;
+  const ctx  = canvas.getContext('2d');
+  const W    = canvas.width, H = canvas.height;
+  ctx.clearRect(0, 0, W, H);
+
+  const range = max - min || 1;
+  const stepX = W / (data.length - 1);
+
+  ctx.beginPath();
+  data.forEach((v, i) => {
+    const x = i * stepX;
+    const y = H - ((v - min) / range) * H;
+    i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+  });
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // Fill area
+  ctx.lineTo((data.length - 1) * stepX, H);
+  ctx.lineTo(0, H);
+  ctx.closePath();
+  ctx.fillStyle = color.replace('var(--red)', 'rgba(255,23,68,0.12)')
+                       .replace('var(--cyan)', 'rgba(0,229,255,0.10)')
+                       .replace('var(--green)', 'rgba(0,255,136,0.10)');
+  ctx.fill();
+}
+
+/* ── STATUS BAR ─────────────────────────────────── */
+function updateStatusBar() {
+  const damaged  = Object.values(State.lineStatus).filter(v => v === 'damaged').length;
+  const critical = Object.values(State.lineStatus).filter(v => v === 'critical').length;
+  $('sb-damaged-count').textContent  = damaged;
+  $('sb-critical-count').textContent = critical;
+  $('sb-healed-count').textContent   = State.totalHealed;
+}
+
+/* ── BADGE ──────────────────────────────────────── */
+function updateBadge() {
+  const badge    = $('sys-status-badge');
+  const critical = Object.values(State.lineStatus).filter(v => v === 'critical').length;
+  const damaged  = Object.values(State.lineStatus).filter(v => v === 'damaged').length;
+  if (critical > 0) {
+    badge.textContent = 'CRITICAL';
+    badge.className = 'tb-badge tb-badge--critical';
+  } else if (damaged > 0) {
+    badge.textContent = 'ALERT';
+    badge.className = 'tb-badge tb-badge--warn';
+  } else {
+    badge.textContent = 'NOMINAL';
+    badge.className = 'tb-badge tb-badge--ok';
+  }
+}
+
+/* ── INTEGRITY BLOCK ────────────────────────────── */
+function updateIntegrityBlock() {
+  const pct   = State.globalIntegrity;
+  const color = pct > 80 ? 'var(--green)' : pct > 50 ? 'var(--amber)' : 'var(--red)';
+  $('ib-value').textContent  = pct + '%';
+  $('ib-value').style.color  = color;
+  $('ib-fill').style.width   = pct + '%';
+  $('ib-fill').style.background = color;
+}
+
+/* ── BUTTON ACTIONS ─────────────────────────────── */
+$('btn-inject-damage').addEventListener('click', () => {
+  // Inject 3-6 random damages across all files
+  const count = rndInt(3, 6);
+  for (let i = 0; i < count; i++) {
+    const file     = rndChoice(Object.keys(SOURCE_FILES));
+    const lines    = SOURCE_FILES[file];
+    const lineIdx  = rndInt(0, lines.length - 1);
+    applyDamage(file, lineIdx, null);
+  }
+  log('sys', `Mass damage injection: ${count} events triggered.`);
+  setLLM(rndChoice(LLM_CRITICAL_MSGS)());
+  // 🔌 LLM: callLLM({ region:'multiple_modules', loss:State.loss.toFixed(3), qconf:State.qconf.toFixed(3), events:State.criticalEvents, context:'mass_damage' }, rndChoice(LLM_CRITICAL_MSGS)());
+});
+
+$('btn-force-heal').addEventListener('click', () => {
+  let healed = 0;
+  Object.keys(State.lineStatus).forEach(key => {
+    if (State.lineStatus[key] !== 'healthy') {
+      State.lineStatus[key] = 'healing';
+      setTimeout(() => {
+        State.lineStatus[key] = 'healthy';
+        State.totalHealed++;
+        healed++;
+      }, rnd(200, 800));
+    }
+  });
+  State.healQueue = [];
+  State.loss   = Math.max(0, State.loss * 0.2);
+  State.qconf  = Math.min(1.0, State.qconf + 0.5);
+  log('heal', `Forced regeneration initiated: ${healed} lines queued`);
+  setLLM(rndChoice(LLM_HEAL_MSGS)(healed));
+  setTimeout(() => {
+    updateModuleHealth();
+    renderCode();
+    renderTabs();
+    renderModules();
+    updateVitals();
+    updateStatusBar();
+    updateBadge();
+    updateIntegrityBlock();
+  }, 900);
+});
+
+$('btn-reset').addEventListener('click', () => {
+  Object.keys(State.lineStatus).forEach(k => delete State.lineStatus[k]);
+  State.healQueue      = [];
+  State.loss           = 0;
+  State.qconf          = 1.0;
+  State.criticalEvents = 0;
+  State.totalDamaged   = 0;
+  State.totalCritical  = 0;
+  State.totalHealed    = 0;
+  State.globalIntegrity = 100;
+  State.hintDismissed  = false;
+  MODULES.forEach(m => State.moduleHealth[m.id] = 100);
+  log('sys', 'System reset. State: NOMINAL.');
+  setLLM('<span style="color:var(--text3)">// System reset. Awaiting nociceptive event...</span>');
+  renderCode();
+  renderTabs();
+  renderModules();
+  updateVitals();
+  updateStatusBar();
+  updateBadge();
+  updateIntegrityBlock();
+});
+
+/* ── IDLE VITALS DRIFT (makes it feel alive) ────── */
+setInterval(() => {
+  // Tiny drift to make vitals look live
+  const baselineLoss = 0.02 + (Object.values(State.lineStatus).filter(v => v==='damaged'||v==='critical').length * 0.08);
+  State.loss   = Math.max(0, Math.min(3.5, State.loss + rnd(-0.005, 0.008) + (State.loss < baselineLoss ? 0.01 : 0)));
+  State.qconf  = Math.max(0.05, Math.min(1.0, State.qconf + rnd(-0.003, 0.004)));
+  updateVitals();
+}, 600);
+
+/* ── BOOT SEQUENCE ──────────────────────────────── */
+function boot() {
+  renderModules();
+  renderTabs();
+  renderCode();
+  updateVitals();
+  updateStatusBar();
+  updateBadge();
+  updateIntegrityBlock();
+
+  // Boot log
+  log('sys',  'NOCIA-SIM v2.1.0 starting...');
+  log('sys',  'Loading NociceptiveLayer module... OK');
+  log('sys',  'Loading ReinforcementLearningAgent... OK');
+  log('sys',  'AutoPreservation Protocol: ACTIVE');
+  log('sys',  'LLM Interpreter: CONNECTED');
+  log('info', 'System NOMINAL. Click on the code to simulate damage.');
+}
+
+boot();
+</script>
+</body>
+</html>
